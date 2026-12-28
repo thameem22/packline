@@ -1,0 +1,4 @@
+order_id,cust_id,ordered_at,status
+100,1,2026-01-04T09:30:00Z,shipped
+101,1,2026-01-09T18:05:00+05:30,
+102,3,2026-01-11T12:00:00Z,shipped
