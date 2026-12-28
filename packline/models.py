@@ -22,6 +22,16 @@ class Dataset(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
 
+class DatasetSchema(Base):
+    """The tables a dataset promises to provide. Its base views follow this schema."""
+
+    __tablename__ = "dataset_schema"
+
+    dataset_id: Mapped[str] = mapped_column(ForeignKey("dataset.id"), primary_key=True)
+    tables: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    published_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+
 class Package(Base):
     """An uploaded dataset package. The archive itself lives in storage."""
 
@@ -31,6 +41,7 @@ class Package(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     dataset_id: Mapped[str] = mapped_column(ForeignKey("dataset.id"), index=True)
     version: Mapped[str] = mapped_column(String(100))
+    mode: Mapped[str] = mapped_column(String(2))
     description: Mapped[str | None] = mapped_column(Text)
     size_bytes: Mapped[int]
     sha256: Mapped[str] = mapped_column(String(64))
@@ -85,6 +96,7 @@ class RunStage(Base):
     rows_in: Mapped[int | None]
     rows_out: Mapped[int | None]
     duration_ms: Mapped[int | None]
+    notes: Mapped[list[str]] = mapped_column(JSON, default=list)
     error: Mapped[str | None] = mapped_column(Text)
 
 

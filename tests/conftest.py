@@ -28,11 +28,14 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
 @pytest.fixture
 def retail(client: TestClient) -> TestClient:
-    """A client with the example dataset, package and pipeline already in place."""
+    """A client with the example dataset, schema, package and pipeline already in place."""
     created = client.post(
         "/datasets", json={"name": "retail", "title": "Retail", "owner": "shop-team"}
     )
     assert created.status_code == 201, created.text
+    schema = json.loads((RETAIL / "schema.json").read_text(encoding="utf-8"))
+    published = client.post("/datasets/retail/schema", json=schema)
+    assert published.status_code == 201, published.text
     _, content = pack_directory(RETAIL)
     uploaded = upload(client, content)
     assert uploaded.status_code == 201, uploaded.text

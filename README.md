@@ -1,18 +1,22 @@
 # Packline
 
-Packline takes **dataset packages**, runs them through a **pipeline**, and publishes the result to a
-catalog as a **base view**. Any base view can be exported again as a package.
+Users publish a **schema** for their dataset and export its data as **packages**. Packline runs each
+package through a **pipeline** that fits it to the schema, and publishes the result to a catalog as
+a **base view**. Any base view can be exported again as a package.
 
 ```
+                 published schema
+                        |
 package (.zip)  ->  pipeline  ->  base view v1, v2, ...  ->  package (.zip)
 ```
 
 | Term | Meaning |
 |---|---|
-| **Dataset** | A named collection with an owner. Packages, pipelines and base views belong to one. |
+| **Dataset** | A named collection with an owner. Everything below belongs to one. |
+| **Schema** | The tables the dataset provides, with typed columns, primary keys and foreign keys. |
 | **Package** | A zip file with a `manifest.yaml` and one CSV or JSON Lines file per table. |
 | **Pipeline** | An ordered list of cleaning steps and the base view they publish to. |
-| **Base view** | A schema: several tables with typed columns, primary keys and foreign keys. |
+| **Base view** | The tables of the published schema, filled with data and stored in the catalog. |
 | **Version** | An immutable snapshot of a base view. Every successful run adds one. |
 
 ## Setup
@@ -31,18 +35,21 @@ API docs are at http://localhost:8000/docs.
 
 ## Walkthrough
 
-`examples/retail` holds a small shop export with a duplicate customer, a missing status and a
-quantity stored as text. Build a package from it:
+`examples/retail` holds a schema and a small shop export that doesn't quite match it: a duplicate
+customer, different column names, a quantity stored as text and no `channel` column. Build a package
+from it:
 
 ```bash
 packline pack examples/retail -o examples/retail.zip
 ```
 
-Create the dataset, upload the package and define the pipeline:
+Create the dataset, publish its schema, upload the package and define the pipeline:
 
 ```bash
 curl -X POST localhost:8000/datasets -H "Content-Type: application/json" \
   -d '{"name": "retail", "title": "Retail", "owner": "shop-team"}'
+curl -X POST localhost:8000/datasets/retail/schema -H "Content-Type: application/json" \
+  -d @examples/retail/schema.json
 curl -X POST localhost:8000/datasets/retail/packages -F "file=@examples/retail.zip"
 curl -X POST localhost:8000/datasets/retail/pipelines -H "Content-Type: application/json" \
   -d @examples/retail/pipeline.json
@@ -71,6 +78,7 @@ curl -o retail_base.zip localhost:8000/exports/<id>/download
 format: packline/v1
 dataset: retail
 version: "2026.01"
+mode: FL                   # full export: the package holds every row of every table
 tables:
   - name: orders
     file: tables/orders.csv
@@ -105,8 +113,21 @@ tables:
 
 Every step also takes a `table`.
 
-After the last step, the data is checked for nulls, duplicate primary keys and broken foreign keys.
-If a step or check fails, the run is saved as `failed` with the reason, and the latest version of
+### Adapting to the schema
+
+After the last step, the tables are fitted to the dataset's published schema:
+
+- A missing optional column is added as null.
+- A type is converted if no value can be lost: `integer` to `decimal`, `date` to `timestamp`, and
+  anything to `string`.
+- Keys, nullability and column order come from the published schema.
+- Any other difference fails the run, and all of them are listed. Use steps to fix these, for
+  example `cast_column` for other types or `drop_columns` for columns the schema doesn't have.
+
+The changes made are saved as `notes` on the run's `adapt_schema` stage.
+
+The data is then checked for nulls, duplicate primary keys and broken foreign keys. If any stage
+fails, the run is saved as `failed` with the reason, and the latest version of
 the base view stays as it was.
 
 ## Configuration
@@ -122,6 +143,8 @@ Set these as environment variables or in `.env`.
 
 ## Limits
 
+- A dataset's schema is published once and can't be changed afterwards.
+- Every package is a full export, and each run replaces all the data in the base view.
 - There is no authentication. `owner` is only a label.
 - Runs happen inside the request and hold the package's tables in memory.
 
@@ -137,7 +160,7 @@ ruff format --check .
 packline/
   tables/       column types, schemas, integrity checks
   packages/     manifest, CSV and JSON Lines, zip archives
-  pipelines/    step definitions, step logic, runner
+  pipelines/    step definitions, step logic, schema adaptation, runner
   api/          HTTP routes
   catalog.py    lookups, publishing, exports
   storage.py    files on disk, including base view data

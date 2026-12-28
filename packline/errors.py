@@ -38,6 +38,11 @@ class SchemaError(PacklineError):
     code = "invalid_schema"
 
 
+class SchemaMismatchError(PacklineError):
+    status_code = 422
+    code = "schema_mismatch"
+
+
 class PackageError(PacklineError):
     status_code = 422
     code = "invalid_package"

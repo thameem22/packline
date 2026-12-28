@@ -32,6 +32,12 @@ class FileFormat(StrEnum):
     JSONL = "jsonl"
 
 
+class ExportMode(StrEnum):
+    """What a package holds, relative to the dataset it was exported from."""
+
+    FULL = "FL"  # every row of every table
+
+
 class PackageTable(TableSchema):
     """A table schema plus where its rows live inside the package."""
 
@@ -58,6 +64,7 @@ class Manifest(BaseModel):
     format: Literal["packline/v1"] = FORMAT_VERSION
     dataset: Identifier
     version: PackageVersion
+    mode: ExportMode = ExportMode.FULL
     description: str | None = None
     tables: list[PackageTable] = Field(min_length=1)
 

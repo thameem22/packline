@@ -6,10 +6,11 @@ from sqlalchemy.exc import IntegrityError
 
 from packline.api.deps import DatasetDep, SessionDep, SettingsDep, StorageDep
 from packline.api.schemas import PipelineIn, PipelineOut, PipelineUpdate, RunIn, RunOut
-from packline.catalog import get_package, get_pipeline, get_run
+from packline.catalog import get_dataset_schema, get_package, get_pipeline, get_run
 from packline.errors import ConflictError
 from packline.models import Pipeline, PipelineRun
 from packline.pipelines import execute_run
+from packline.tables import TableSchema
 
 router = APIRouter(tags=["pipelines"])
 
@@ -60,8 +61,14 @@ def start_run(
     """Run the pipeline and wait for it. Check ``status`` for the outcome."""
     pipeline = get_pipeline(session, dataset, name)
     package = get_package(session, dataset, body.package_version)
+    schema = get_dataset_schema(session, dataset)
     run = execute_run(
-        session, storage, pipeline, package, max_unpacked_bytes=settings.max_unpacked_bytes
+        session,
+        storage,
+        pipeline,
+        package,
+        schema=[TableSchema(**table) for table in schema.tables],
+        max_unpacked_bytes=settings.max_unpacked_bytes,
     )
     return RunOut.build(run)
 

@@ -6,10 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from packline.api.deps import DatasetDep, SessionDep, SettingsDep, StorageDep
-from packline.api.schemas import DatasetIn, DatasetOut, PackageOut
-from packline.catalog import get_package, register_package
+from packline.api.schemas import DatasetIn, DatasetOut, PackageOut, SchemaIn, SchemaOut
+from packline.catalog import get_dataset_schema, get_package, publish_schema, register_package
 from packline.errors import ConflictError, PackageTooLargeError
-from packline.models import Dataset, Package
+from packline.models import Dataset, DatasetSchema, Package
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
@@ -34,6 +34,17 @@ def list_datasets(session: SessionDep) -> list[Dataset]:
 @router.get("/{dataset}", response_model=DatasetOut)
 def read_dataset(dataset: DatasetDep) -> Dataset:
     return dataset
+
+
+@router.post("/{dataset}/schema", status_code=201, response_model=SchemaOut)
+def create_schema(dataset: DatasetDep, body: SchemaIn, session: SessionDep) -> DatasetSchema:
+    """Publish the schema that this dataset's base views are built on."""
+    return publish_schema(session, dataset, body.tables)
+
+
+@router.get("/{dataset}/schema", response_model=SchemaOut)
+def read_schema(dataset: DatasetDep, session: SessionDep) -> DatasetSchema:
+    return get_dataset_schema(session, dataset)
 
 
 @router.post("/{dataset}/packages", status_code=201, response_model=PackageOut)

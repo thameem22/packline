@@ -1,6 +1,7 @@
 format: packline/v1
 dataset: retail
 version: "2026.01"
+mode: FL
 description: Orders exported from the shop database
 tables:
   - name: customers

@@ -15,6 +15,7 @@ from packline.models import (
     BaseViewTable,
     BaseViewVersion,
     Dataset,
+    DatasetSchema,
     Export,
     Package,
     Pipeline,
@@ -22,7 +23,7 @@ from packline.models import (
 )
 from packline.packages import FileFormat, PackageArchive, build_package
 from packline.storage import Storage
-from packline.tables import TableData, TableSchema
+from packline.tables import TableData, TableSchema, check_schema_set
 
 # --- lookups -----------------------------------------------------------------
 
@@ -32,6 +33,13 @@ def get_dataset(session: Session, name: str) -> Dataset:
     if dataset is None:
         raise NotFoundError(f"Dataset {name} does not exist")
     return dataset
+
+
+def get_dataset_schema(session: Session, dataset: Dataset) -> DatasetSchema:
+    schema = session.get(DatasetSchema, dataset.id)
+    if schema is None:
+        raise NotFoundError(f"Dataset {dataset.name} has no published schema")
+    return schema
 
 
 def get_package(session: Session, dataset: Dataset, version: str) -> Package:
@@ -126,6 +134,25 @@ def table_schema(table: BaseViewTable) -> TableSchema:
     )
 
 
+# --- dataset schemas ---------------------------------------------------------
+
+
+def publish_schema(session: Session, dataset: Dataset, tables: list[TableSchema]) -> DatasetSchema:
+    """Publish the schema of a dataset. This can be done once."""
+    check_schema_set(tables)
+    name = dataset.name
+    schema = DatasetSchema(
+        dataset_id=dataset.id, tables=[table.model_dump(mode="json") for table in tables]
+    )
+    session.add(schema)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(f"Dataset {name} already has a published schema") from exc
+    return schema
+
+
 # --- packages ----------------------------------------------------------------
 
 
@@ -146,6 +173,7 @@ def register_package(
         id=new_id(),
         dataset_id=dataset.id,
         version=manifest.version,
+        mode=manifest.mode,
         description=manifest.description,
         size_bytes=len(content),
         sha256=hashlib.sha256(content).hexdigest(),

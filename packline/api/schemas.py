@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from packline.catalog import export_package_version, table_schema
 from packline.models import BaseView, BaseViewVersion, Export, PipelineRun
-from packline.packages import FileFormat
+from packline.packages import ExportMode, FileFormat
 from packline.pipelines import Step
 from packline.tables import TableSchema
 from packline.tables.schema import Identifier
@@ -34,8 +34,18 @@ class DatasetOut(_Out):
     created_at: datetime
 
 
+class SchemaIn(BaseModel):
+    tables: list[TableSchema] = Field(min_length=1)
+
+
+class SchemaOut(_Out):
+    tables: list[TableSchema]
+    published_at: datetime
+
+
 class PackageOut(_Out):
     version: str
+    mode: ExportMode
     description: str | None
     size_bytes: int
     sha256: str
@@ -76,6 +86,7 @@ class StageOut(_Out):
     rows_in: int | None
     rows_out: int | None
     duration_ms: int | None
+    notes: list[str]
     error: str | None
 
 
@@ -178,6 +189,7 @@ class ExportOut(BaseModel):
     base_view: str
     version: int
     package_version: str
+    mode: ExportMode = ExportMode.FULL
     format: FileFormat
     tables: list[str]
     size_bytes: int

@@ -1,4 +1,4 @@
-"""Run a pipeline: load a package, apply the steps, check, publish."""
+"""Run a pipeline: load a package, apply the steps, adapt to the schema, check, publish."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ from packline.db import utc_now
 from packline.errors import PacklineError
 from packline.models import Package, Pipeline, PipelineRun, RunStage
 from packline.packages import PackageArchive
+from packline.pipelines.adapt import adapt_tables
 from packline.pipelines.definition import load_steps
 from packline.pipelines.steps import apply_step
 from packline.storage import Storage
-from packline.tables import TableData, check_integrity
+from packline.tables import TableData, TableSchema, check_integrity
 from packline.tables.data import count_rows
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ def execute_run(
     pipeline: Pipeline,
     package: Package,
     *,
+    schema: list[TableSchema],
     max_unpacked_bytes: int,
 ) -> PipelineRun:
     """Run a pipeline to completion.
@@ -91,14 +93,20 @@ def execute_run(
     dataset_id = pipeline.dataset_id
 
     steps = load_steps(run.steps)
+    step_names = [step.type for step in steps]
     log = _StageLog(
-        run_id, ["load_package", *(step.type for step in steps), "check_integrity", "publish"]
+        run_id, ["load_package", *step_names, "adapt_schema", "check_integrity", "publish"]
     )
     version_id: str | None = None
 
     def load() -> Tables:
         content = storage.package_path(package.id).read_bytes()
         return PackageArchive.open(content, max_unpacked_bytes=max_unpacked_bytes).read_tables()
+
+    def adapt() -> Tables:
+        adapted, notes = adapt_tables(tables, schema)
+        log.stages[-1].notes = notes
+        return adapted
 
     def check() -> Tables:
         check_integrity(tables)
@@ -122,6 +130,7 @@ def execute_run(
         for step in steps:
             current = tables
             tables = log.run(current, lambda s=step, t=current: apply_step(s, t))
+        tables = log.run(tables, adapt)
         tables = log.run(tables, check)
         log.run(tables, publish)
         run.status = "succeeded"
