@@ -112,7 +112,15 @@ def from_storage(value: Any, column_type: ColumnType) -> Any:
         return bool(value)
     if column_type in (ColumnType.INTEGER, ColumnType.STRING):
         return value
-    return parse_text(value, column_type)
+    if column_type is ColumnType.DECIMAL and not isinstance(value, str):
+        return _parse_decimal(str(value))
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+    if isinstance(value, date) and column_type is ColumnType.DATE:
+        return value
+    return parse_text(str(value), column_type)
 
 
 def _check_int(value: int) -> int:

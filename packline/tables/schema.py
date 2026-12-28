@@ -56,8 +56,8 @@ class TableSchema(BaseModel):
     @field_validator("name")
     @classmethod
     def _not_reserved(cls, value: str) -> str:
-        if value.startswith("sqlite_"):
-            raise ValueError("table names starting with 'sqlite_' are reserved")
+        if value.startswith("pg_"):
+            raise ValueError("table names starting with 'pg_' are reserved")
         return value
 
     @model_validator(mode="after")

@@ -21,82 +21,57 @@ package (.zip)  ->  pipeline  ->  base view v1, v2, ...  ->  package (.zip)
 
 ## Setup
 
-Needs Python 3.12 or later. The catalog is a SQLite database and data is kept in local files, so
-there is nothing else to install.
+Needs Python 3.12 or later and PostgreSQL. Package files are kept in a local directory. The catalog
+and every base view version are stored in PostgreSQL.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
+export PACKLINE_DATABASE_URL=postgresql+pg8000://USER:PASSWORD@localhost:5432/packline
 uvicorn --factory packline.main:create_app --port 8000
 ```
 
 API docs are at http://localhost:8000/docs.
 
-## Walkthrough
+## Using the API
 
-`examples/retail` holds a schema and a small shop export that doesn't quite match it: a duplicate
-customer, different column names, a quantity stored as text and no `channel` column. Build a package
-from it:
+1. `POST /datasets` creates a dataset.
+2. `POST /datasets/{dataset}/schema` publishes its schema. This can be done once.
+3. `POST /datasets/{dataset}/packages` uploads a package zip. The form field is `file`.
+4. `POST /datasets/{dataset}/pipelines` defines a pipeline.
+5. `POST /datasets/{dataset}/pipelines/{name}/runs` runs it against a package version.
+6. `GET /datasets/{dataset}/base-views/{name}` returns the latest published version.
+7. `GET /datasets/{dataset}/base-views/{name}/versions/{n}/tables/{table}/rows` reads rows.
+8. `POST /datasets/{dataset}/base-views/{name}/exports` builds a package from a version.
 
-```bash
-packline pack examples/retail -o examples/retail.zip
-```
-
-Create the dataset, publish its schema, upload the package and define the pipeline:
-
-```bash
-curl -X POST localhost:8000/datasets -H "Content-Type: application/json" \
-  -d '{"name": "retail", "title": "Retail", "owner": "shop-team"}'
-curl -X POST localhost:8000/datasets/retail/schema -H "Content-Type: application/json" \
-  -d @examples/retail/schema.json
-curl -X POST localhost:8000/datasets/retail/packages -F "file=@examples/retail.zip"
-curl -X POST localhost:8000/datasets/retail/pipelines -H "Content-Type: application/json" \
-  -d @examples/retail/pipeline.json
-```
-
-Run it, then look at the base view it published:
-
-```bash
-curl -X POST localhost:8000/datasets/retail/pipelines/load_retail/runs \
-  -H "Content-Type: application/json" -d '{"package_version": "2026.01"}'
-curl localhost:8000/datasets/retail/base-views/retail_base
-curl localhost:8000/datasets/retail/base-views/retail_base/versions/1/tables/orders/rows
-```
-
-Export it. The response has an `id` to download with:
-
-```bash
-curl -X POST localhost:8000/datasets/retail/base-views/retail_base/exports \
-  -H "Content-Type: application/json" -d '{"format": "csv"}'
-curl -o retail_base.zip localhost:8000/exports/<id>/download
-```
+`packline pack <folder>` builds a package from a folder that holds a `manifest.yaml` and its table
+files. `packline inspect <package>` lists the tables and checks the data.
 
 ## Packages
 
 ```yaml
 format: packline/v1
-dataset: retail
+dataset: network
 version: "2026.01"
 mode: FL                   # full export: the package holds every row of every table
 tables:
-  - name: orders
-    file: tables/orders.csv
+  - name: readings
+    file: tables/readings.csv
     format: csv            # or jsonl
     null_value: ""         # CSV only: the text that means null
-    primary_key: [order_id]
+    primary_key: [reading_id]
     columns:
-      - { name: order_id, type: integer, nullable: false }
-      - { name: customer_id, type: integer }
+      - { name: reading_id, type: integer, nullable: false }
+      - { name: station_id, type: integer }
     foreign_keys:
-      - { columns: [customer_id], references: customers, referenced_columns: [customer_id] }
+      - { columns: [station_id], references: stations, referenced_columns: [station_id] }
 ```
 
 - Column types: `string`, `integer`, `decimal`, `boolean`, `date`, `timestamp`.
 - Timestamps are stored in UTC. One without an offset is taken as UTC.
 - Foreign keys must reference the other table's primary key.
 - `sha256` is optional per table. `packline pack` fills it in, and uploads check it.
-- `packline inspect <package>` lists a package's tables and checks its data.
 
 ## Pipeline steps
 
@@ -136,8 +111,8 @@ Set these as environment variables or in `.env`.
 
 | Variable | Default |
 |---|---|
+| `PACKLINE_DATABASE_URL` | required, a PostgreSQL URL |
 | `PACKLINE_DATA_DIR` | `data` |
-| `PACKLINE_DATABASE_URL` | SQLite file inside the data directory |
 | `PACKLINE_MAX_PACKAGE_BYTES` | 50 MB |
 | `PACKLINE_MAX_UNPACKED_BYTES` | 250 MB |
 
@@ -156,6 +131,9 @@ ruff check .
 ruff format --check .
 ```
 
+Tests use the same `PACKLINE_DATABASE_URL`. Each test clears the catalog and the base view schemas
+in that database.
+
 ```
 packline/
   tables/       column types, schemas, integrity checks
@@ -163,7 +141,7 @@ packline/
   pipelines/    step definitions, step logic, schema adaptation, runner
   api/          HTTP routes
   catalog.py    lookups, publishing, exports
-  storage.py    files on disk, including base view data
+  storage.py    package files and base view data
   models.py     catalog database tables
 ```
 

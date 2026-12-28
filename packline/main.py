@@ -21,8 +21,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
-        app.state.storage = Storage(settings.data_dir)
-        app.state.database = Database(settings.resolved_database_url)
+        app.state.database = Database(settings.database_url)
+        app.state.storage = Storage(settings.data_dir, app.state.database.engine)
         app.state.database.create_tables()
         yield
         app.state.database.dispose()

@@ -142,7 +142,7 @@ def execute_run(
             logger.exception("run %s failed unexpectedly", run_id)
         session.rollback()
         if version_id is not None:
-            storage.view_path(version_id).unlink(missing_ok=True)
+            storage.drop_view(version_id)
         run = session.get_one(PipelineRun, run_id)
         run.status = "failed"
         run.error = _describe(exc)

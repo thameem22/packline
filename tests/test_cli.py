@@ -5,18 +5,41 @@ from pathlib import Path
 import pytest
 
 from packline.cli import main
-from tests.conftest import RETAIL, make_package, make_table
+from tests.conftest import make_package, make_table
+
+
+def write_folder(directory: Path) -> None:
+    directory.mkdir()
+    (directory / "manifest.yaml").write_text(
+        "\n".join(
+            [
+                "format: packline/v1",
+                "dataset: network",
+                'version: "1"',
+                "tables:",
+                "  - name: stations",
+                "    file: stations.csv",
+                "    primary_key: [station_id]",
+                "    columns:",
+                "      - {name: station_id, type: integer}",
+                "      - {name: zone, type: string}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (directory / "stations.csv").write_text("station_id,zone\n1,north\n1,north\n", encoding="utf-8")
 
 
 def test_pack_writes_a_package(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    output = tmp_path / "retail.zip"
-    assert main(["pack", str(RETAIL), "-o", str(output)]) == 0
-    assert "4 tables" in capsys.readouterr().out
-    # The example ships with a duplicate customer for the pipeline to clean up.
+    source = tmp_path / "source"
+    write_folder(source)
+    output = tmp_path / "network.zip"
+    assert main(["pack", str(source), "-o", str(output)]) == 0
+    assert "1 tables" in capsys.readouterr().out
     assert main(["inspect", str(output)]) == 1
     captured = capsys.readouterr()
-    assert "order_lines: 4 rows, 5 columns" in captured.out
-    assert "customers has 1 duplicate" in captured.err
+    assert "stations: 2 rows, 2 columns" in captured.out
+    assert "stations has 1 duplicate" in captured.err
 
 
 def test_inspect_accepts_clean_data(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:

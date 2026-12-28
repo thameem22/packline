@@ -11,12 +11,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="PACKLINE_", env_file=".env", extra="ignore")
 
     data_dir: Path = Path("data")
-    database_url: str | None = None
+    database_url: str
     max_package_bytes: int = 50 * 1024 * 1024
     max_unpacked_bytes: int = 250 * 1024 * 1024
-
-    @property
-    def resolved_database_url(self) -> str:
-        if self.database_url:
-            return self.database_url
-        return f"sqlite:///{(self.data_dir / 'catalog.db').resolve().as_posix()}"

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Engine, create_engine, event
+from sqlalchemy import DateTime, Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -13,7 +13,7 @@ class Base(DeclarativeBase):
 
 
 class UTCDateTime(TypeDecorator):
-    """Stores UTC and always returns timezone-aware values, including on SQLite."""
+    """Stores UTC and always returns timezone-aware values."""
 
     impl = DateTime(timezone=True)
     cache_ok = True
@@ -34,12 +34,9 @@ def utc_now() -> datetime:
 
 class Database:
     def __init__(self, url: str) -> None:
-        is_sqlite = url.startswith("sqlite")
-        self.engine: Engine = create_engine(
-            url, connect_args={"timeout": 30} if is_sqlite else {}, pool_pre_ping=not is_sqlite
-        )
-        if is_sqlite:
-            event.listen(self.engine, "connect", _enable_foreign_keys)
+        if not url.startswith(("postgresql://", "postgresql+pg8000://")):
+            raise ValueError("PACKLINE_DATABASE_URL must be a PostgreSQL URL")
+        self.engine: Engine = create_engine(url, pool_pre_ping=True)
         self._sessions = sessionmaker(self.engine, expire_on_commit=False)
 
     def create_tables(self) -> None:
@@ -52,9 +49,3 @@ class Database:
 
     def dispose(self) -> None:
         self.engine.dispose()
-
-
-def _enable_foreign_keys(connection, _record) -> None:
-    cursor = connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()

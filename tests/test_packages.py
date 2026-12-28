@@ -9,13 +9,13 @@ import pytest
 
 from packline.errors import ExportError, PackageError, PackageTooLargeError
 from packline.packages import FileFormat, PackageArchive, build_package, pack_directory
-from tests.conftest import RETAIL, make_table
+from tests.conftest import make_table
 
 LIMIT = 10_000_000
 
 MANIFEST = """
 format: packline/v1
-dataset: retail
+dataset: network
 version: "1"
 tables:
   - name: items
@@ -64,7 +64,7 @@ def test_every_type_survives_a_round_trip(file_format: FileFormat) -> None:
             (None, None, None, None, None, None),
         ],
     )
-    content = build_package(dataset="retail", version="1", tables=[table], file_format=file_format)
+    content = build_package(dataset="network", version="1", tables=[table], file_format=file_format)
     restored = PackageArchive.open(content, max_unpacked_bytes=LIMIT).read_tables()["everything"]
     assert restored.rows == table.rows
     assert restored.schema == table.schema
@@ -74,11 +74,15 @@ def test_every_type_survives_a_round_trip(file_format: FileFormat) -> None:
 def test_csv_export_refuses_text_that_looks_like_null() -> None:
     table = make_table("t", {"s": "string"}, [("\\N",)])
     with pytest.raises(ExportError, match="jsonl"):
-        build_package(dataset="retail", version="1", tables=[table])
+        build_package(dataset="network", version="1", tables=[table])
 
 
-def test_packing_twice_gives_identical_bytes() -> None:
-    assert pack_directory(RETAIL)[1] == pack_directory(RETAIL)[1]
+def test_packing_twice_gives_identical_bytes(tmp_path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "manifest.yaml").write_text(MANIFEST, encoding="utf-8")
+    (source / "items.csv").write_text("id,label\n1,a\n", encoding="utf-8")
+    assert pack_directory(source)[1] == pack_directory(source)[1]
 
 
 def test_header_may_be_in_any_order() -> None:
